@@ -39,6 +39,14 @@ def create_user(
             if not exists:
                 db.add(UserSite(user_id=existing_user.id, site_id=site_id))
         
+        if user_in.password:
+            existing_user.password_hash = get_password_hash(user_in.password)
+            existing_user.must_change_password = False
+            existing_user.status = "ACTIVE"
+            db.commit()
+            db.refresh(existing_user)
+            return _attach_site_ids(existing_user, db)
+
         pin = ''.join(random.choices(string.digits, k=4))
         existing_user.password_hash = get_password_hash(pin)
         existing_user.must_change_password = True
@@ -52,21 +60,27 @@ def create_user(
         if not db.query(Organization).filter(Organization.id == user_in.organization_id).first():
             raise HTTPException(status_code=400, detail="Organization not found")
 
-            
-    # Generate 4-digit PIN
-    pin = ''.join(random.choices(string.digits, k=4))
-    hashed_password = get_password_hash(pin)
-    
     user_data = user_in.model_dump(exclude={"password"})
     site_id = user_data.pop("site_id", None)
 
     # Automatically set role_id if not present
-    role_name = user_data.get("role") or "USER"
+    role_name = (user_data.get("role") or "USER").upper()
+    user_data["role"] = role_name
     role_row = db.query(Role).filter(Role.name == role_name).first()
     if role_row:
         user_data["role_id"] = role_row.id
 
-    db_user = User(**user_data, password_hash=hashed_password, must_change_password=True)
+    if user_in.password:
+        hashed_password = get_password_hash(user_in.password)
+        must_change = False
+        pin = None
+    else:
+        # Generate 4-digit temporary PIN and send invitation email
+        pin = ''.join(random.choices(string.digits, k=4))
+        hashed_password = get_password_hash(pin)
+        must_change = True
+
+    db_user = User(**user_data, password_hash=hashed_password, must_change_password=must_change)
     db.add(db_user)
     db.commit()
     db.refresh(db_user)
@@ -76,8 +90,9 @@ def create_user(
         db.add(UserSite(user_id=db_user.id, site_id=site_id))
         db.commit()
     
-    # Send email in background
-    background_tasks.add_task(send_invitation_email, db_user.email, db_user.name, pin)
+    # Send invitation email only when an invite PIN was generated
+    if pin is not None:
+        background_tasks.add_task(send_invitation_email, db_user.email, db_user.name, pin)
     
     return _attach_site_ids(db_user, db)
 
@@ -105,6 +120,12 @@ def update_user(user_id: int, user_in: UserUpdate, db: Session = Depends(get_db)
     site_id = update_data.pop("site_id", None)
     if "password" in update_data:
         update_data["password_hash"] = get_password_hash(update_data.pop("password"))
+    if "role" in update_data and update_data["role"]:
+        role_name = update_data["role"].upper()
+        update_data["role"] = role_name
+        role_row = db.query(Role).filter(Role.name == role_name).first()
+        if role_row:
+            update_data["role_id"] = role_row.id
         
     for key, value in update_data.items():
         setattr(user, key, value)

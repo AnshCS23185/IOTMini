@@ -1,5 +1,5 @@
 import httpx
-from datetime import datetime
+from datetime import datetime, timezone
 from app.config import settings
 from app.models.site import Site
 
@@ -45,7 +45,7 @@ class OpenMeteoService:
                     "cloud_cover": current.get("cloud_cover"),
                     "precipitation": current.get("precipitation"),
                     "solar_radiation": current.get("shortwave_radiation", 0.0),
-                    "timestamp": datetime.utcnow(),
+                    "timestamp": datetime.now(timezone.utc),
                     "forecast": forecast
                 }
             except Exception as e:

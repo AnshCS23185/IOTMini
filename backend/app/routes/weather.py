@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from app.database import get_db
 from app.core.dependencies import get_current_active_user
 from app.core.permissions import check_site_access, require_permission
@@ -20,7 +20,7 @@ async def get_site_weather(site_id: int, db: Session = Depends(get_db), current_
     check_site_access(current_user, site, db)
     
     # Check for recent cached weather (e.g. within last 15 minutes)
-    recent_limit = datetime.utcnow() - timedelta(minutes=15)
+    recent_limit = datetime.now(timezone.utc) - timedelta(minutes=15)
     recent_weather = db.query(WeatherReading).filter(
         WeatherReading.site_id == site_id,
         WeatherReading.timestamp >= recent_limit

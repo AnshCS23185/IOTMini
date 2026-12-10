@@ -22,7 +22,7 @@ class DiagnosticRecord(Base):
     reason = Column(String, nullable=True)
     timestamp = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
-    panel = relationship("Panel")
+    panel = relationship("Panel", backref=backref("diagnostic_records", cascade="all, delete-orphan"))
 
 class Alert(Base):
     __tablename__ = "alerts"

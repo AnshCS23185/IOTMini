@@ -1,6 +1,5 @@
 import unittest
 from unittest.mock import MagicMock, patch
-import pytest
 
 from app.services.diagnostic_scheduler import run_diagnostics_job
 from app.models.panel import Panel
@@ -55,7 +54,7 @@ class TestDiagnosticScheduler(unittest.TestCase):
         
         run_diagnostics_job()
         
-        mock_diag_service.evaluate_panel.assert_called_once_with(1, mock_db)
+        mock_diag_service.evaluate_panel.assert_called_once_with(panel, mock_db)
 
     @patch('app.services.diagnostic_scheduler.DiagnosticService')
     @patch('app.services.diagnostic_scheduler.SessionLocal')
@@ -80,8 +79,8 @@ class TestDiagnosticScheduler(unittest.TestCase):
         run_diagnostics_job()
         
         self.assertEqual(mock_diag_service.evaluate_panel.call_count, 2)
-        mock_diag_service.evaluate_panel.assert_any_call(1, mock_db)
-        mock_diag_service.evaluate_panel.assert_any_call(2, mock_db)
+        mock_diag_service.evaluate_panel.assert_any_call(panel1, mock_db)
+        mock_diag_service.evaluate_panel.assert_any_call(panel2, mock_db)
 
     @patch('app.services.diagnostic_scheduler.DiagnosticService')
     @patch('app.services.diagnostic_scheduler.SessionLocal')
@@ -102,8 +101,8 @@ class TestDiagnosticScheduler(unittest.TestCase):
         mock_query = mock_db.query.return_value.filter.return_value
         mock_query.all.return_value = [panel1, panel2, panel3]
         
-        def side_effect(panel_id, db):
-            if panel_id == 2:
+        def side_effect(panel, db):
+            if panel.id == 2:
                 raise Exception("Simulated Failure")
             return DummyResult("HEALTHY")
             

@@ -8,6 +8,7 @@ from app.core.permissions import check_panel_access, check_site_access, require_
 from app.models.user import User
 from app.models.panel import Panel
 from app.models.site import Site
+from app.models.rbac import UserSite
 from app.models.diagnostics import DiagnosticRecord, Alert
 from app.schemas.diagnostics import DiagnosticResponse, AlertResponse, AnalyticsResponse, TrendResponse, TrendDataPoint, FaultFrequency, PanelAlertSummary, SiteAlertSummary
 from datetime import datetime, timezone, timedelta
@@ -15,6 +16,23 @@ from sqlalchemy import func
 from app.services.diagnostic_service import DiagnosticService
 
 router = APIRouter(tags=["Diagnostics & Alerts"])
+
+
+def _to_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _scope_alerts_query(query, current_user: User, db: Session):
+    is_admin = bool(current_user.role_rel and current_user.role_rel.name == "ADMIN")
+    if is_admin:
+        return query
+    user_sites = db.query(UserSite.site_id).filter(UserSite.user_id == current_user.id).subquery()
+    return query.join(Site).filter(
+        Alert.site_id.in_(user_sites),
+        Site.organization_id == current_user.organization_id,
+    )
 
 @router.get("/panels/{panel_id}/diagnostics", response_model=DiagnosticResponse)
 async def get_latest_diagnostic(panel_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permission("DIAGNOSTICS_VIEW"))):
@@ -127,10 +145,7 @@ async def get_alert_history(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("DIAGNOSTICS_VIEW"))
 ):
-    query = db.query(Alert)
-    
-    if current_user.role != "ADMIN":
-        query = query.join(Site).filter(Site.organization_id == current_user.organization_id)
+    query = _scope_alerts_query(db.query(Alert), current_user, db)
         
     if site_id:
         query = query.filter(Alert.site_id == site_id)
@@ -159,9 +174,7 @@ async def get_alert_analytics(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission("DIAGNOSTICS_VIEW"))
 ):
-    base_query = db.query(Alert)
-    if current_user.role != "ADMIN":
-        base_query = base_query.join(Site).filter(Site.organization_id == current_user.organization_id)
+    base_query = _scope_alerts_query(db.query(Alert), current_user, db)
         
     if site_id:
         base_query = base_query.filter(Alert.site_id == site_id)
@@ -180,14 +193,15 @@ async def get_alert_analytics(
     info = sum(1 for a in alerts if a.severity == 'INFO')
     
     resolved_times = [
-        (a.resolved_at - a.first_detected_at).total_seconds() / 60
+        (_to_utc(a.resolved_at) - _to_utc(a.first_detected_at)).total_seconds() / 60
         for a in alerts if a.status == 'RESOLVED' and a.resolved_at and a.first_detected_at
     ]
     avg_res = sum(resolved_times) / len(resolved_times) if resolved_times else None
     fastest = min(resolved_times) if resolved_times else None
     
+    now_utc = datetime.now(timezone.utc)
     active_times = [
-        (datetime.now(timezone.utc) - a.first_detected_at).total_seconds() / 60
+        (now_utc - _to_utc(a.first_detected_at)).total_seconds() / 60
         for a in alerts if a.status == 'ACTIVE' and a.first_detected_at
     ]
     longest = max(active_times) if active_times else None
@@ -236,9 +250,7 @@ async def get_alert_trend(
 ):
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     
-    alerts_query = db.query(Alert)
-    if current_user.role != "ADMIN":
-        alerts_query = alerts_query.join(Site).filter(Site.organization_id == current_user.organization_id)
+    alerts_query = _scope_alerts_query(db.query(Alert), current_user, db)
         
     alerts_query = alerts_query.filter(Alert.first_detected_at >= cutoff)
     if site_id:

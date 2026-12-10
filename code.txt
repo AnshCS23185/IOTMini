@@ -724,8 +724,8 @@ def send_panel_reading(
 
         print()
         print(
-            "Uploading Panel",
-            panel_id,
+            "Uploading Channel",
+            channel_number,
             "telemetry..."
         )
 
@@ -738,8 +738,8 @@ def send_panel_reading(
 
 
         print(
-            "Panel",
-            panel_id,
+            "Channel",
+            channel_number,
             "HTTP:",
             response.status_code
         )
@@ -751,16 +751,16 @@ def send_panel_reading(
         ):
 
             print(
-                "Panel",
-                panel_id,
+                "Channel",
+                channel_number,
                 "telemetry uploaded successfully"
             )
 
         else:
 
             print(
-                "Panel",
-                panel_id,
+                "Channel",
+                channel_number,
                 "telemetry upload failed:",
                 response.text
             )
@@ -779,8 +779,8 @@ def send_panel_reading(
         print()
 
         print(
-            "TELEMETRY ERROR - PANEL",
-            panel_id,
+            "TELEMETRY ERROR - CHANNEL",
+            channel_number,
             ":",
             e
         )
@@ -1198,8 +1198,7 @@ def send_heartbeat():
 
         url = (
             API_BASE_URL
-            + "/iot/heartbeat?device_uid="
-            + DEVICE_UID
+            + "/iot/heartbeat"
         )
 
 
@@ -1322,8 +1321,39 @@ else:
 
 
 # ============================================================
+# OPTIONAL LOCAL SECRETS OVERRIDE
+# ============================================================
+# Create a secrets.py on the Pico W with WIFI_SSID, WIFI_PASSWORD,
+# SERVER_IP, SERVER_PORT, DEVICE_UID, DEVICE_TOKEN to avoid
+# editing main firmware constants directly.
+try:
+    import secrets as _secrets
+    WIFI_SSID = getattr(_secrets, "WIFI_SSID", WIFI_SSID)
+    WIFI_PASSWORD = getattr(_secrets, "WIFI_PASSWORD", WIFI_PASSWORD)
+    SERVER_IP = getattr(_secrets, "SERVER_IP", SERVER_IP)
+    SERVER_PORT = getattr(_secrets, "SERVER_PORT", SERVER_PORT)
+    DEVICE_UID = getattr(_secrets, "DEVICE_UID", DEVICE_UID)
+    DEVICE_TOKEN = getattr(_secrets, "DEVICE_TOKEN", DEVICE_TOKEN)
+    API_BASE_URL = (
+        "http://"
+        + SERVER_IP
+        + ":"
+        + str(SERVER_PORT)
+        + "/api/v1"
+    )
+except ImportError:
+    pass
+
+
+# ============================================================
 # WIFI CONNECTION
 # ============================================================
+
+if WIFI_PASSWORD == "YOUR_WIFI_PASSWORD":
+    print("WARNING: WIFI_PASSWORD is still set to placeholder value.")
+
+if DEVICE_TOKEN == "YOUR_DEVICE_TOKEN":
+    print("WARNING: DEVICE_TOKEN is still set to placeholder value.")
 
 wifi_connected = connect_wifi()
 
@@ -1341,63 +1371,18 @@ if wifi_connected:
 
 
 # ============================================================
-# TIMERS
+# TELEMETRY CYCLE
 # ============================================================
 
-last_command_poll = time.ticks_ms()
-
-last_heartbeat = time.ticks_ms()
-
-last_time_sync = time.ticks_ms()
-
-
-# ============================================================
-# MAIN LOOP
-# ============================================================
-
-while True:
+def run_telemetry_cycle(wifi_connected):
 
     print()
-
-    print(
-        "================================================"
-    )
-
-    print(
-        "              PANELIQ LIVE DATA"
-    )
-
-    print(
-        "================================================"
-    )
-
-
-    # ========================================================
-    # RELAY 1 SAFETY LOCK
-    # ========================================================
-    #
-    # NEVER remotely control Relay 1.
-    #
-    # Keep de-energized so NC1 remains closed.
-    # ========================================================
-
-    relay1.value(1)
-
-
-    print()
-
-    print(
-        "RELAY 1 : OFF - NC PATH ACTIVE"
-    )
-
-
-    # ========================================================
-    # DEFAULT SENSOR VALUES
-    # ========================================================
+    print("================================================")
+    print("              PANELIQ LIVE DATA")
+    print("================================================")
 
     temperature1 = 0
     humidity1 = 0
-
     temperature2 = 0
     humidity2 = 0
 
@@ -1412,380 +1397,71 @@ while True:
     current2 = 0
     power2 = 0
 
-
-    # ========================================================
-    # DHT22 #1
-    # ========================================================
-
     try:
-
         dht1.measure()
-
-        temperature1 = (
-            dht1.temperature()
-        )
-
-        humidity1 = (
-            dht1.humidity()
-        )
-
-
+        temperature1 = dht1.temperature()
+        humidity1 = dht1.humidity()
         print()
-
-        print(
-            "DHT22 #1"
-        )
-
-
-        print(
-            "Temperature :",
-            temperature1,
-            "C"
-        )
-
-
-        print(
-            "Humidity    :",
-            humidity1,
-            "%"
-        )
-
-
+        print("DHT22 #1")
+        print("Temperature :", temperature1, "C")
+        print("Humidity    :", humidity1, "%")
     except Exception as e:
-
-        print(
-            "DHT22 #1 ERROR:",
-            e
-        )
-
-
-    # ========================================================
-    # DHT22 #2
-    # ========================================================
+        print("DHT22 #1 ERROR:", e)
 
     try:
-
         dht2.measure()
-
-        temperature2 = (
-            dht2.temperature()
-        )
-
-        humidity2 = (
-            dht2.humidity()
-        )
-
-
+        temperature2 = dht2.temperature()
+        humidity2 = dht2.humidity()
         print()
-
-        print(
-            "DHT22 #2"
-        )
-
-
-        print(
-            "Temperature :",
-            temperature2,
-            "C"
-        )
-
-
-        print(
-            "Humidity    :",
-            humidity2,
-            "%"
-        )
-
-
+        print("DHT22 #2")
+        print("Temperature :", temperature2, "C")
+        print("Humidity    :", humidity2, "%")
     except Exception as e:
-
-        print(
-            "DHT22 #2 ERROR:",
-            e
-        )
-
-
-    # ========================================================
-    # LDR #1
-    # ========================================================
+        print("DHT22 #2 ERROR:", e)
 
     try:
-
-        ldr_value1 = (
-            ldr1.read_u16()
-        )
-
-
+        ldr_value1 = ldr1.read_u16()
         print()
-
-        print(
-            "LDR #1"
-        )
-
-
-        print(
-            "ADC Value :",
-            ldr_value1
-        )
-
-
+        print("LDR #1")
+        print("ADC Value :", ldr_value1)
     except Exception as e:
-
-        print(
-            "LDR #1 ERROR:",
-            e
-        )
-
-
-    # ========================================================
-    # LDR #2
-    # ========================================================
+        print("LDR #1 ERROR:", e)
 
     try:
-
-        ldr_value2 = (
-            ldr2.read_u16()
-        )
-
-
+        ldr_value2 = ldr2.read_u16()
         print()
-
-        print(
-            "LDR #2"
-        )
-
-
-        print(
-            "ADC Value :",
-            ldr_value2
-        )
-
-
+        print("LDR #2")
+        print("ADC Value :", ldr_value2)
     except Exception as e:
-
-        print(
-            "LDR #2 ERROR:",
-            e
-        )
-
-
-    # ========================================================
-    # INA219 #1
-    # ========================================================
+        print("LDR #2 ERROR:", e)
 
     if ina1_present:
-
         try:
-
-            (
-                voltage1,
-                current1,
-                power1
-            ) = read_ina219(
-                INA1
-            )
-
-
+            voltage1, current1, power1 = read_ina219(INA1)
             print()
-
-            print(
-                "SOLAR / POWER SOURCE #1"
-            )
-
-
-            print(
-                "Voltage :",
-                round(
-                    voltage1,
-                    3
-                ),
-                "V"
-            )
-
-
-            print(
-                "Current :",
-                round(
-                    current1,
-                    3
-                ),
-                "A"
-            )
-
-
-            print(
-                "Power   :",
-                round(
-                    power1,
-                    3
-                ),
-                "W"
-            )
-
-
+            print("SOLAR / POWER SOURCE #1")
+            print("Voltage :", round(voltage1, 3), "V")
+            print("Current :", round(current1, 3), "A")
+            print("Power   :", round(power1, 3), "W")
         except Exception as e:
-
-            print(
-                "INA219 #1 ERROR:",
-                e
-            )
-
-
-    # ========================================================
-    # INA219 #2
-    # ========================================================
+            print("INA219 #1 ERROR:", e)
 
     if ina2_present:
-
         try:
-
-            (
-                voltage2,
-                current2,
-                power2
-            ) = read_ina219(
-                INA2
-            )
-
-
+            voltage2, current2, power2 = read_ina219(INA2)
             print()
-
-            print(
-                "SOLAR / POWER SOURCE #2"
-            )
-
-
-            print(
-                "Voltage :",
-                round(
-                    voltage2,
-                    3
-                ),
-                "V"
-            )
-
-
-            print(
-                "Current :",
-                round(
-                    current2,
-                    3
-                ),
-                "A"
-            )
-
-
-            print(
-                "Power   :",
-                round(
-                    power2,
-                    3
-                ),
-                "W"
-            )
-
-
+            print("SOLAR / POWER SOURCE #2")
+            print("Voltage :", round(voltage2, 3), "V")
+            print("Current :", round(current2, 3), "A")
+            print("Power   :", round(power2, 3), "W")
         except Exception as e:
-
-            print(
-                "INA219 #2 ERROR:",
-                e
-            )
-
-
-    # ========================================================
-    # WIFI CHECK
-    # ========================================================
-
-    if not wlan.isconnected():
-
-        print()
-
-        print(
-            "Wi-Fi disconnected."
-        )
-
-
-        wifi_connected = (
-            connect_wifi()
-        )
-
-
-        # If Wi-Fi has returned,
-        # synchronize the clock.
-
-        if wifi_connected:
-
-            time_synchronized = (
-                sync_time()
-            )
-
-
-            if time_synchronized:
-
-                last_time_sync = (
-                    time.ticks_ms()
-                )
-
-
-    else:
-
-        wifi_connected = True
-
-
-    # ========================================================
-    # COMMAND POLLING
-    # ========================================================
-
-    current_time = (
-        time.ticks_ms()
-    )
-
-
-    if time.ticks_diff(
-        current_time,
-        last_command_poll
-    ) >= (
-        COMMAND_POLL_INTERVAL
-        * 1000
-    ):
-
-        last_command_poll = (
-            current_time
-        )
-
-
-        if wifi_connected:
-
-            poll_commands()
-
-
-    # ========================================================
-    # TELEMETRY UPLOAD
-    # ========================================================
+            print("INA219 #2 ERROR:", e)
 
     if wifi_connected:
-
         print()
-
-        print(
-            "=============================="
-        )
-
-
-        print(
-            "UPLOADING PANELIQ TELEMETRY"
-        )
-
-
-        print(
-            "=============================="
-        )
-
-
-        # ----------------------------------------------------
-        # PANEL 1
-        # ----------------------------------------------------
+        print("==============================")
+        print("UPLOADING PANELIQ TELEMETRY")
+        print("==============================")
 
         send_panel_reading(
             CHANNEL1,
@@ -1794,14 +1470,8 @@ while True:
             power1,
             temperature1,
             humidity1,
-            ldr_value1,
             ldr_value1
         )
-
-
-        # ----------------------------------------------------
-        # PANEL 2
-        # ----------------------------------------------------
 
         send_panel_reading(
             CHANNEL2,
@@ -1812,126 +1482,143 @@ while True:
             humidity2,
             ldr_value2
         )
-
-
     else:
+        print()
+        print("Skipping telemetry upload - Wi-Fi unavailable.")
+
+
+# ============================================================
+# TIMERS
+# ============================================================
+
+last_command_poll = time.ticks_add(
+    time.ticks_ms(),
+    -(COMMAND_POLL_INTERVAL * 1000)
+)
+
+last_telemetry = time.ticks_add(
+    time.ticks_ms(),
+    -(TELEMETRY_INTERVAL * 1000)
+)
+
+last_heartbeat = time.ticks_ms()
+
+last_time_sync = time.ticks_ms()
+
+
+# ============================================================
+# MAIN LOOP
+# ============================================================
+
+while True:
+
+    # ========================================================
+    # RELAY 1 SAFETY LOCK
+    # ========================================================
+    #
+    # NEVER remotely control Relay 1.
+    #
+    # Keep de-energized so NC1 remains closed.
+    # ========================================================
+
+    relay1.value(1)
+
+
+    # ========================================================
+    # WIFI CHECK
+    # ========================================================
+
+    if not wlan.isconnected():
 
         print()
+        print("Wi-Fi disconnected.")
 
-        print(
-            "Skipping telemetry upload - Wi-Fi unavailable."
-        )
+        wifi_connected = connect_wifi()
+
+        if wifi_connected:
+            time_synchronized = sync_time()
+            if time_synchronized:
+                last_time_sync = time.ticks_ms()
+    else:
+        wifi_connected = True
 
 
     # ========================================================
-    # HEARTBEAT
+    # COMMAND POLLING (every COMMAND_POLL_INTERVAL seconds)
     # ========================================================
 
-    current_time = (
-        time.ticks_ms()
-    )
+    current_time = time.ticks_ms()
 
+    if time.ticks_diff(
+        current_time,
+        last_command_poll
+    ) >= (COMMAND_POLL_INTERVAL * 1000):
+
+        last_command_poll = current_time
+
+        if wifi_connected:
+            poll_commands()
+
+
+    # ========================================================
+    # TELEMETRY UPLOAD (every TELEMETRY_INTERVAL seconds)
+    # ========================================================
+
+    current_time = time.ticks_ms()
+
+    if time.ticks_diff(
+        current_time,
+        last_telemetry
+    ) >= (TELEMETRY_INTERVAL * 1000):
+
+        last_telemetry = current_time
+        run_telemetry_cycle(wifi_connected)
+
+        # Final relay safety check & status summary on telemetry tick
+        relay1.value(1)
+        print()
+        print("Relay 1 : OFF - NC path active")
+        print("Relay 2 :", "ON" if relay2.value() == 0 else "OFF")
+        print()
+        print("Current timestamp:", get_timestamp())
+
+
+    # ========================================================
+    # HEARTBEAT (every HEARTBEAT_INTERVAL seconds)
+    # ========================================================
+
+    current_time = time.ticks_ms()
 
     if time.ticks_diff(
         current_time,
         last_heartbeat
-    ) >= (
-        HEARTBEAT_INTERVAL
-        * 1000
-    ):
+    ) >= (HEARTBEAT_INTERVAL * 1000):
 
-        last_heartbeat = (
-            current_time
-        )
-
+        last_heartbeat = current_time
 
         if wifi_connected:
-
             send_heartbeat()
 
 
     # ========================================================
-    # PERIODIC TIME SYNCHRONIZATION
-    # ========================================================
-    #
-    # Re-synchronize every 6 hours.
+    # PERIODIC TIME SYNCHRONIZATION (every 6 hours)
     # ========================================================
 
-    current_time = (
-        time.ticks_ms()
-    )
-
+    current_time = time.ticks_ms()
 
     if time.ticks_diff(
         current_time,
         last_time_sync
-    ) >= (
-        TIME_SYNC_INTERVAL
-        * 1000
-    ):
+    ) >= (TIME_SYNC_INTERVAL * 1000):
 
-        last_time_sync = (
-            current_time
-        )
-
+        last_time_sync = current_time
 
         if wifi_connected:
-
-            if sync_time():
-
-                time_synchronized = True
-
-            else:
-
-                time_synchronized = False
+            time_synchronized = sync_time()
 
 
     # ========================================================
-    # FINAL RELAY SAFETY CHECK
+    # WAIT (poll cadence)
     # ========================================================
 
-    # Relay 1 ALWAYS OFF.
-    relay1.value(1)
-
-
-    print()
-
-    print(
-        "Relay 1 : OFF - NC path active"
-    )
-
-
-    print(
-        "Relay 2 :",
-        "ON"
-        if relay2.value() == 0
-        else "OFF"
-    )
-
-
-    # ========================================================
-    # CURRENT TIMESTAMP
-    # ========================================================
-
-    print()
-
-    print(
-        "Current timestamp:",
-        get_timestamp()
-    )
-
-
-    print()
-
-    print(
-        "Next telemetry cycle in 10 seconds..."
-    )
-
-
-    # ========================================================
-    # WAIT
-    # ========================================================
-
-    time.sleep(
-        TELEMETRY_INTERVAL
-    )
+    time.sleep(COMMAND_POLL_INTERVAL)

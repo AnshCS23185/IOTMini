@@ -72,21 +72,18 @@ async def get_panel_performance(panel_id: int, db: Session = Depends(get_db), cu
     expected_power_res = await get_expected_power(panel_id, db, current_user)
     expected_power = expected_power_res.expected_power_w
     
-    # 3. Calculate Performance
+    # 3. Calculate Performance (read-only; historical snapshots are persisted on telemetry ingestion)
     percentage, status = PerformanceService.calculate_performance(actual_power, expected_power)
-    
-    perf = PanelPerformance(
+
+    return PanelPerformanceResponse(
+        id=latest_reading.id if latest_reading else 0,
         panel_id=panel_id,
         actual_power_w=actual_power,
         expected_power_w=expected_power,
         performance_percentage=percentage,
         status=status,
-        timestamp=datetime.now(timezone.utc)
+        timestamp=datetime.now(timezone.utc),
     )
-    db.add(perf)
-    db.commit()
-    db.refresh(perf)
-    return perf
 
 @router.get("/sites/{site_id}/performance")
 async def get_site_performance(site_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permission("REPORT_VIEW"))):
@@ -146,7 +143,52 @@ async def get_performance_history(
         query = query.filter(PanelPerformance.timestamp <= end_time)
         
     records = query.order_by(desc(PanelPerformance.timestamp)).limit(limit).all()
-    
+
+    # Attach matching DHT22 (temperature, humidity) and LDR (light_intensity) telemetry
+    if records:
+        min_ts = min(r.timestamp for r in records) - timedelta(seconds=5)
+        max_ts = max(r.timestamp for r in records) + timedelta(seconds=5)
+        sensor_rows = db.query(SensorReading).filter(
+            SensorReading.panel_id == panel_id,
+            SensorReading.timestamp >= min_ts,
+            SensorReading.timestamp <= max_ts,
+        ).order_by(desc(SensorReading.timestamp)).all()
+
+        def _to_utc(dt):
+            return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+        sensor_by_sec = {}
+        sensor_times = []
+        for sr in sensor_rows:
+            ts_utc = _to_utc(sr.timestamp)
+            sec_key = int(ts_utc.timestamp())
+            sensor_by_sec.setdefault(sec_key, sr)
+            sensor_times.append((ts_utc.timestamp(), sr))
+
+        enriched = []
+        for rec in records:
+            rec_ts = _to_utc(rec.timestamp).timestamp()
+            matched = sensor_by_sec.get(int(rec_ts))
+            if not matched and sensor_times:
+                # Fall back to closest sensor reading within 5 seconds
+                closest = min(sensor_times, key=lambda item: abs(item[0] - rec_ts))
+                if abs(closest[0] - rec_ts) <= 5.0:
+                    matched = closest[1]
+
+            enriched.append(PanelPerformanceResponse(
+                id=rec.id,
+                panel_id=rec.panel_id,
+                actual_power_w=rec.actual_power_w,
+                expected_power_w=rec.expected_power_w,
+                performance_percentage=rec.performance_percentage,
+                status=rec.status,
+                timestamp=rec.timestamp,
+                temperature=matched.temperature if matched else None,
+                humidity=matched.humidity if matched else None,
+                light_intensity=matched.light_intensity if matched else None,
+            ))
+        return enriched
+
     # Fallback to sensor_readings if panel_performance has no records
     if not records:
         s_query = db.query(SensorReading).filter(SensorReading.panel_id == panel_id)
@@ -178,14 +220,17 @@ async def get_performance_history(
                     exp_val = closest_val
                 
                 pct, stat = PerformanceService.calculate_performance(r.power, exp_val)
-                records.append(PanelPerformance(
+                records.append(PanelPerformanceResponse(
                     id=r.id,
                     panel_id=panel_id,
                     actual_power_w=r.power,
                     expected_power_w=exp_val,
                     performance_percentage=pct,
                     status=stat,
-                    timestamp=r.timestamp
+                    timestamp=r.timestamp,
+                    temperature=r.temperature,
+                    humidity=r.humidity,
+                    light_intensity=r.light_intensity,
                 ))
     return records
 

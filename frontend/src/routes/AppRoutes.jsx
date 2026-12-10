@@ -58,7 +58,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         } />
         
-        <Route path="sites/:siteId" element={
+        <Route path="sites/:siteId/*" element={
           <ProtectedRoute roles={['ADMIN', 'USER']}>
             <SiteDetails />
           </ProtectedRoute>
@@ -132,13 +132,13 @@ export const AppRoutes = () => {
         </Route>
         
         <Route path="devices" element={
-          <ProtectedRoute roles={['ADMIN', 'USER', 'VIEWER']}>
+          <ProtectedRoute roles={['ADMIN']}>
             <Devices />
           </ProtectedRoute>
         } />
         
         <Route path="devices/:deviceUid" element={
-          <ProtectedRoute roles={['ADMIN', 'USER', 'VIEWER']}>
+          <ProtectedRoute roles={['ADMIN']}>
             <DeviceDetails />
           </ProtectedRoute>
         } />
