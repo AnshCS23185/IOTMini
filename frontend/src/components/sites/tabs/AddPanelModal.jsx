@@ -11,10 +11,10 @@ export const AddPanelModal = ({ isOpen, onClose, siteId, onSuccess }) => {
   
   const [panelData, setPanelData] = useState({
     name: '',
-    rated_power_w: 400,
+    rated_power_w: 50,
     tilt: 20,
     azimuth: 180,
-    system_loss_percent: 14,
+    system_losses: 14,
     status: 'ACTIVE'
   });
 
@@ -26,18 +26,20 @@ export const AddPanelModal = ({ isOpen, onClose, siteId, onSuccess }) => {
     
     try {
       await createPanel(siteId, {
+        site_id: Number(siteId),
         name: panelData.name,
         rated_power_w: Number(panelData.rated_power_w),
         tilt: Number(panelData.tilt),
         azimuth: Number(panelData.azimuth),
-        system_loss_percent: Number(panelData.system_loss_percent),
+        system_losses: Number(panelData.system_losses),
         status: panelData.status
       });
       
       setSuccess(true);
+      onSuccess();
       setTimeout(() => {
-        resetAndClose();
-      }, 1500);
+        resetAndClose(true);
+      }, 1200);
       
     } catch (err) {
       console.error(err);
@@ -48,11 +50,10 @@ export const AddPanelModal = ({ isOpen, onClose, siteId, onSuccess }) => {
   };
 
   const resetAndClose = () => {
-    setPanelData({ name: '', rated_power_w: 400, tilt: 20, azimuth: 180, system_loss_percent: 14, status: 'ACTIVE' });
+    setPanelData({ name: '', rated_power_w: 50, tilt: 20, azimuth: 180, system_losses: 14, status: 'ACTIVE' });
     setError('');
     setSuccess(false);
     onClose();
-    if (success) onSuccess();
   };
 
   return (
@@ -120,8 +121,8 @@ export const AddPanelModal = ({ isOpen, onClose, siteId, onSuccess }) => {
                 <Input 
                   label="System Losses (%)" 
                   type="number" 
-                  value={panelData.system_loss_percent} 
-                  onChange={e => setPanelData({...panelData, system_loss_percent: e.target.value})} 
+                  value={panelData.system_losses} 
+                  onChange={e => setPanelData({...panelData, system_losses: e.target.value})} 
                 />
                 <div className="flex flex-col gap-1 w-full">
                   <label className="text-caption font-medium text-txt">Status</label>

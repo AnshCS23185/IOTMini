@@ -1,7 +1,7 @@
 import os
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from app.models.panel import Panel
 from app.models.sensor_reading import SensorReading
 from app.models.weather import WeatherReading
@@ -187,14 +187,15 @@ class DiagnosticService:
         
         if diag.status in fault_types:
             mapped_severity = severity_map[diag.status]
-            
+            now_utc = datetime.now(timezone.utc)
+
             if active_alert:
                 if active_alert.fault_type == diag.status:
                     # Same fault continues
                     active_alert.consecutive_count += 1
                     if not active_alert.confirmed_at and active_alert.consecutive_count >= FAULT_CONFIRMATION_COUNT:
-                        active_alert.confirmed_at = datetime.utcnow()
-                        # Snapshot metrics
+                        active_alert.confirmed_at = now_utc
+                        # Refresh snapshot metrics when confirmed
                         active_alert.performance_percentage = diag.performance_percentage
                         active_alert.actual_power_w = diag.actual_power_w
                         active_alert.expected_power_w = diag.expected_power_w
@@ -206,47 +207,59 @@ class DiagnosticService:
                 else:
                     # Different fault, resolve old, start new
                     active_alert.status = "RESOLVED"
-                    active_alert.resolved_at = datetime.utcnow()
-                    
+                    active_alert.resolved_at = now_utc
+
                     new_alert = Alert(
                         panel_id=diag.panel_id,
                         site_id=diag.panel.site_id,
                         fault_type=diag.status,
                         severity=mapped_severity,
                         message=diag.reason,
+                        performance_percentage=diag.performance_percentage,
+                        actual_power_w=diag.actual_power_w,
+                        expected_power_w=diag.expected_power_w,
+                        light_intensity=diag.light_intensity,
+                        temperature=diag.temperature,
+                        cloud_cover=diag.cloud_cover,
+                        precipitation=diag.precipitation,
                         status="ACTIVE",
-                        consecutive_count=1
+                        consecutive_count=1,
                     )
                     db.add(new_alert)
                     db.commit()
                     db.refresh(new_alert)
-                    
-                    # Phase 4: Notification logic for DIFFERENT fault
+
                     if mapped_severity in ["CRITICAL", "WARNING"]:
                         DiagnosticService._create_notifications_for_alert(db, new_alert)
             else:
-                # No active alert, start one
+                # No active alert, start one with initial telemetry snapshot
                 new_alert = Alert(
                     panel_id=diag.panel_id,
                     site_id=diag.panel.site_id,
                     fault_type=diag.status,
                     severity=mapped_severity,
                     message=diag.reason,
+                    performance_percentage=diag.performance_percentage,
+                    actual_power_w=diag.actual_power_w,
+                    expected_power_w=diag.expected_power_w,
+                    light_intensity=diag.light_intensity,
+                    temperature=diag.temperature,
+                    cloud_cover=diag.cloud_cover,
+                    precipitation=diag.precipitation,
                     status="ACTIVE",
-                    consecutive_count=1
+                    consecutive_count=1,
                 )
                 db.add(new_alert)
                 db.commit()
                 db.refresh(new_alert)
-                
-                # Phase 4: Notification logic for NEW fault
+
                 if mapped_severity in ["CRITICAL", "WARNING"]:
                     DiagnosticService._create_notifications_for_alert(db, new_alert)
         else:
             # Healthy, Attention -> resolve active faults
             if active_alert:
                 active_alert.status = "RESOLVED"
-                active_alert.resolved_at = datetime.utcnow()
+                active_alert.resolved_at = datetime.now(timezone.utc)
                 db.commit()
 
     @staticmethod

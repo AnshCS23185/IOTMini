@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pico W Hardware Twin — PanelIQ Bench Simulator</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bench-shell">
+    <!-- Top Microcontroller Header -->
+    <header class="bench-header">
+      <div class="brand-block">
+        <div class="pcb-badge" aria-hidden="true">
+          <span class="pcb-dot"></span>
+          <span>RP2040 // PICO W</span>
+        </div>
+        <div>
+          <h1>Hardware Bench Twin</h1>
+          <p class="subtitle">Standalone IoT microcontroller &amp; sensor array simulator for PanelIQ</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div id="linkStatusPill" class="status-pill status-idle">
+          <span class="led"></span>
+          <span id="linkStatusText">STANDBY</span>
+        </div>
+
+        <button id="togglePowerBtn" class="btn btn-primary">
+          Power On Firmware
+        </button>
+        <button id="singleCycleBtn" class="btn btn-secondary" title="Send heartbeat, poll commands, and upload CH1+CH2 telemetry once">
+          Run 1 Cycle
+        </button>
+        <button id="heartbeatBtn" class="btn btn-ghost">
+          Heartbeat
+        </button>
+        <button id="pollNowBtn" class="btn btn-ghost">
+          Poll Cmds
+        </button>
+      </div>
+    </header>
+
+    <!-- Device Configuration & Firmware Timers -->
+    <section class="panel config-panel">
+      <div class="panel-header">
+        <span class="panel-title">01 // DEVICE CREDENTIALS &amp; LOOP TIMING</span>
+        <div class="timer-chips">
+          <span class="timer-chip">Poll: <strong id="pollCountdown">—</strong></span>
+          <span class="timer-chip">Telemetry: <strong id="telemetryCountdown">—</strong></span>
+          <span class="timer-chip">Heartbeat: <strong id="heartbeatCountdown">—</strong></span>
+          <span class="timer-chip">Packets Sent: <strong id="packetCounter">0</strong></span>
+        </div>
+      </div>
+
+      <div class="config-grid">
+        <label class="field">
+          <span>Backend Target URL</span>
+          <input id="backendUrlInput" type="text" value="http://127.0.0.1:8000" placeholder="http://127.0.0.1:8000" />
+        </label>
+        <label class="field">
+          <span>Device UID</span>
+          <input id="deviceUidInput" type="text" value="PICO-W-01" placeholder="PICO-W-01" />
+        </label>
+        <label class="field field-wide">
+          <span>X-Device-Token</span>
+          <div class="token-wrap">
+            <input id="deviceTokenInput" type="password" value="pico_secret_token_123" placeholder="Paste token from PanelIQ" />
+            <button id="toggleTokenBtn" type="button" class="btn-mini">Show</button>
+          </div>
+        </label>
+        <label class="field">
+          <span>Panel Rated (W)</span>
+          <input id="ratedPowerInput" type="number" min="1" step="1" value="50" />
+        </label>
+        <label class="field">
+          <span>Telemetry (s)</span>
+          <input id="telemetryIntervalInput" type="number" min="2" max="120" step="1" value="10" />
+        </label>
+        <label class="field">
+          <span>Cmd Poll (s)</span>
+          <input id="pollIntervalInput" type="number" min="1" max="60" step="1" value="2" />
+        </label>
+      </div>
+    </section>
+
+    <!-- Scenario Presets -->
+    <section class="panel scenario-panel">
+      <div class="panel-header">
+        <span class="panel-title">02 // ENVIRONMENTAL &amp; FAULT INJECTION PRESETS</span>
+        <span id="activeScenarioBadge" class="scenario-tag">ACTIVE: HEALTHY SUN</span>
+      </div>
+      <div class="preset-row">
+        <button class="preset-btn active" data-scenario="healthy">Healthy Sun</button>
+        <button class="preset-btn" data-scenario="shading">CH2 Local Shading</button>
+        <button class="preset-btn" data-scenario="thermal">Thermal Stress (45°C)</button>
+        <button class="preset-btn" data-scenario="underperforming">CH2 Unexplained Drop</button>
+        <button class="preset-btn" data-scenario="night">Night / Zero Solar</button>
+        <button class="preset-btn" data-scenario="fluctuating">Fluctuating Clouds (Auto)</button>
+        <button id="injectNegativeBtn" class="preset-btn preset-danger" type="button">
+          Inject Invalid -5V (Test 422)
+        </button>
+      </div>
+    </section>
+
+    <!-- Dual Hardware Channel Workbench -->
+    <section class="channels-grid">
+      <!-- Channel 1 -->
+      <article class="panel channel-card">
+        <div class="channel-top">
+          <div>
+            <div class="ch-label">CHANNEL 01 // INA219 @ 0x40 • DHT22 GP2 • LDR GP26</div>
+            <h2>Panel 1 Sensor &amp; Safety Rail</h2>
+          </div>
+          <div class="relay-box relay-locked">
+            <span class="relay-name">RELAY 1 (GP14 • NC)</span>
+            <span class="relay-state">LOCKED OFF • NC ACTIVE</span>
+          </div>
+        </div>
+
+        <div class="readout-strip">
+          <div class="readout">
+            <span>Bus Voltage</span>
+            <strong id="ch1VoltageOut">18.20 V</strong>
+          </div>
+          <div class="readout">
+            <span>Load Current</span>
+            <strong id="ch1CurrentOut">2.53 A</strong>
+          </div>
+          <div class="readout readout-accent">
+            <span>Output Power</span>
+            <strong id="ch1PowerOut">46.05 W</strong>
+          </div>
+          <div class="readout">
+            <span>LDR ADC</span>
+            <strong id="ch1LdrOut">46000</strong>
+          </div>
+        </div>
+
+        <div class="controls-grid">
+          <label class="slider-field">
+            <div class="slider-head"><span>Voltage (V)</span><span id="ch1VLabel">18.2 V</span></div>
+            <input id="ch1Voltage" type="range" min="0" max="24" step="0.1" value="18.2" />
+          </label>
+          <label class="slider-field">
+            <div class="slider-head"><span>Current (A)</span><span id="ch1ILabel">2.53 A</span></div>
+            <input id="ch1Current" type="range" min="0" max="6" step="0.01" value="2.53" />
+          </label>
+          <label class="slider-field">
+            <div class="slider-head"><span>DHT22 Temp (°C)</span><span id="ch1TLabel">29.5 °C</span></div>
+            <input id="ch1Temp" type="range" min="0" max="65" step="0.5" value="29.5" />
+          </label>
+          <label class="slider-field">
+            <div class="slider-head"><span>DHT22 Humidity (%)</span><span id="ch1HLabel">48 %</span></div>
+            <input id="ch1Humidity" type="range" min="10" max="100" step="1" value="48" />
+          </label>
+          <label class="slider-field slider-wide">
+            <div class="slider-head"><span>LDR Light Intensity (ADC u16)</span><span id="ch1LdrLabel">46000</span></div>
+            <input id="ch1Ldr" type="range" min="0" max="65535" step="100" value="46000" />
+          </label>
+        </div>
+
+        <div class="channel-footer">
+          <span class="hint">Safety interlock: CH1 ignores remote relay commands and stays continuously closed on NC1.</span>
+        </div>
+      </article>
+
+      <!-- Channel 2 -->
+      <article class="panel channel-card">
+        <div class="channel-top">
+          <div>
+            <div class="ch-label">CHANNEL 02 // INA219 @ 0x41 • DHT22 GP3 • LDR GP27</div>
+            <h2>Panel 2 Sensor &amp; Controlled Relay</h2>
+          </div>
+          <div id="relay2Box" class="relay-box relay-on">
+            <span class="relay-name">RELAY 2 (GP15 • NO)</span>
+            <span id="relay2StateText" class="relay-state">ON • CIRCUIT CLOSED</span>
+          </div>
+        </div>
+
+        <div class="readout-strip">
+          <div class="readout">
+            <span>Bus Voltage</span>
+            <strong id="ch2VoltageOut">18.20 V</strong>
+          </div>
+          <div class="readout">
+            <span>Load Current</span>
+            <strong id="ch2CurrentOut">2.53 A</strong>
+          </div>
+          <div class="readout readout-accent">
+            <span>Output Power</span>
+            <strong id="ch2PowerOut">46.05 W</strong>
+          </div>
+          <div class="readout">
+            <span>LDR ADC</span>
+            <strong id="ch2LdrOut">46000</strong>
+          </div>
+        </div>
+
+        <div class="controls-grid">
+          <label class="slider-field">
+            <div class="slider-head"><span>Voltage (V)</span><span id="ch2VLabel">18.2 V</span></div>
+            <input id="ch2Voltage" type="range" min="0" max="24" step="0.1" value="18.2" />
+          </label>
+          <label class="slider-field">
+            <div class="slider-head"><span>Current (A)</span><span id="ch2ILabel">2.53 A</span></div>
+            <input id="ch2Current" type="range" min="0" max="6" step="0.01" value="2.53" />
+          </label>
+          <label class="slider-field">
+            <div class="slider-head"><span>DHT22 Temp (°C)</span><span id="ch2TLabel">29.5 °C</span></div>
+            <input id="ch2Temp" type="range" min="0" max="65" step="0.5" value="29.5" />
+          </label>
+          <label class="slider-field">
+            <div class="slider-head"><span>DHT22 Humidity (%)</span><span id="ch2HLabel">48 %</span></div>
+            <input id="ch2Humidity" type="range" min="10" max="100" step="1" value="48" />
+          </label>
+          <label class="slider-field slider-wide">
+            <div class="slider-head"><span>LDR Light Intensity (ADC u16)</span><span id="ch2LdrLabel">46000</span></div>
+            <input id="ch2Ldr" type="range" min="0" max="65535" step="100" value="46000" />
+          </label>
+        </div>
+
+        <div class="channel-footer channel-footer-actions">
+          <label class="switch-inline">
+            <input id="forceFailAckCheckbox" type="checkbox" />
+            <span>Simulate Relay Jam (ACK as FAILED)</span>
+          </label>
+          <button id="localRelay2ToggleBtn" type="button" class="btn-mini">
+            Toggle Relay 2 Locally
+          </button>
+        </div>
+      </article>
+    </section>
+
+    <!-- Bottom Diagnostics: Command Queue & Live UART Serial Terminal -->
+    <section class="logs-grid">
+      <div class="panel log-panel">
+        <div class="panel-header">
+          <span class="panel-title">03 // RELAY COMMANDS RECEIVED FROM PANELIQ</span>
+          <button id="clearCmdsBtn" class="btn-mini">Clear</button>
+        </div>
+        <div class="table-wrap">
+          <table class="cmd-table">
+            <thead>
+              <tr>
+                <th>Cmd ID</th>
+                <th>Channel</th>
+                <th>Action</th>
+                <th>Ack Status</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody id="cmdTableBody">
+              <tr>
+                <td colspan="5" class="empty-cell">Waiting for commands from PanelIQ Hardware Control...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel log-panel">
+        <div class="panel-header">
+          <span class="panel-title">04 // PICO W SERIAL CONSOLE &amp; HTTP MONITOR</span>
+          <div class="serial-actions">
+            <label class="switch-inline">
+              <input id="noiseCheckbox" type="checkbox" checked />
+              <span>Sensor Jitter</span>
+            </label>
+            <button id="clearConsoleBtn" class="btn-mini">Clear</button>
+          </div>
+        </div>
+        <div id="serialConsole" class="serial-console" aria-live="polite"></div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

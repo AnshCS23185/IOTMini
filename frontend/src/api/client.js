@@ -42,8 +42,11 @@ export const apiClient = async (endpoint, { body, ...customConfig } = {}) => {
       localStorage.removeItem('token');
       window.dispatchEvent(new Event('auth-error'));
     }
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.detail || 'API request failed');
+    const errorData = await response.json().catch(() => ({}));
+    const err = new Error(errorData.detail || 'API request failed');
+    err.status = response.status;
+    err.response = { status: response.status, data: errorData };
+    throw err;
   }
 
   return response.json().catch(() => ({}));

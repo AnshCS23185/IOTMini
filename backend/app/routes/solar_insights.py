@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from app.database import get_db
 from app.core.permissions import check_site_access, require_permission
@@ -67,7 +68,7 @@ async def get_solar_insights(site_id: int, db: Session = Depends(get_db), curren
             "id": p.id,
             "name": p.name,
             "rated_power_w": p.rated_power_w,
-            "technology": "Mono-Si",
+            "technology": p.technology or "Mono-Si",
             "tilt": p.tilt,
             "azimuth": p.azimuth,
             "expected_power_w": expected,
@@ -89,11 +90,12 @@ async def get_solar_insights(site_id: int, db: Session = Depends(get_db), curren
             sunrise = today_f.get("sunrise")
             sunset = today_f.get("sunset")
             
-            # Use naive string comparison for ISO times
-            current_iso = datetime.utcnow().isoformat()
-            if sunrise and current_iso < sunrise:
+            # Compare Open-Meteo local-timezone sunrise/sunset against site's local time
+            site_tz = ZoneInfo(site.timezone or "UTC")
+            current_local_iso = datetime.now(site_tz).strftime("%Y-%m-%dT%H:%M")
+            if sunrise and current_local_iso < sunrise:
                 insights.append("Sunrise has not occurred yet.")
-            elif sunset and current_iso > sunset:
+            elif sunset and current_local_iso > sunset:
                 insights.append("Sunset has occurred. Solar potential is near zero.")
 
     if not has_telemetry:

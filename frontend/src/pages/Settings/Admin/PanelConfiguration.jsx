@@ -20,7 +20,7 @@ const PanelConfiguration = () => {
     rated_power_w: 400,
     tilt: 35,
     azimuth: 180,
-    system_loss_percent: 14,
+    system_losses: 14,
     status: 'ACTIVE'
   });
   
@@ -63,7 +63,7 @@ const PanelConfiguration = () => {
         rated_power_w: panel.rated_power_w,
         tilt: panel.tilt,
         azimuth: panel.azimuth,
-        system_loss_percent: panel.system_loss_percent,
+        system_losses: panel.system_losses ?? 14,
         status: panel.status
       });
       setEditingPanel(panel);
@@ -74,7 +74,7 @@ const PanelConfiguration = () => {
         rated_power_w: 400,
         tilt: 35,
         azimuth: 180,
-        system_loss_percent: 14,
+        system_losses: 14,
         status: 'ACTIVE'
       });
       setEditingPanel(null);
@@ -95,7 +95,7 @@ const PanelConfiguration = () => {
       setSubmitError('Azimuth must be between 0 and 359 degrees.');
       return;
     }
-    if (formData.system_loss_percent < 0 || formData.system_loss_percent > 100) {
+    if (formData.system_losses < 0 || formData.system_losses > 100) {
       setSubmitError('System loss must be a realistic percentage (0-100).');
       return;
     }
@@ -109,7 +109,7 @@ const PanelConfiguration = () => {
       payload.rated_power_w = parseFloat(payload.rated_power_w);
       payload.tilt = parseFloat(payload.tilt);
       payload.azimuth = parseFloat(payload.azimuth);
-      payload.system_loss_percent = parseFloat(payload.system_loss_percent);
+      payload.system_losses = parseFloat(payload.system_losses);
 
       if (editingPanel) {
         // Remove site_id from payload if it's identical, as it shouldn't change
@@ -226,7 +226,7 @@ const PanelConfiguration = () => {
               </div>
               <div className="flex flex-col gap-1.5">
                 <label className="text-caption uppercase tracking-wider font-semibold text-txt-muted">Sys. Loss (%)</label>
-                <input required type="number" min="0" max="100" step="any" className="bg-background border border-border rounded px-3 py-2 text-small text-txt focus:outline-none focus:border-brand-orange" value={formData.system_loss_percent} onChange={e => setFormData({...formData, system_loss_percent: e.target.value})} />
+                <input required type="number" min="0" max="100" step="any" className="bg-background border border-border rounded px-3 py-2 text-small text-txt focus:outline-none focus:border-brand-orange" value={formData.system_losses} onChange={e => setFormData({...formData, system_losses: e.target.value})} />
               </div>
             </div>
             
@@ -274,8 +274,8 @@ const PanelConfiguration = () => {
                   <td className="py-3 px-4 text-small text-txt-muted">{p.siteName}</td>
                   <td className="py-3 px-4 text-center text-small font-mono text-txt-muted">{p.rated_power_w} W</td>
                   <td className="py-3 px-4 text-center">
-                    <span className="text-caption text-txt-muted font-mono tracking-tighter" title={`Tilt: ${p.tilt}°, Azimuth: ${p.azimuth}°, Loss: ${p.system_loss_percent}%`}>
-                      T:{p.tilt}° A:{p.azimuth}° L:{p.system_loss_percent}%
+                    <span className="text-caption text-txt-muted font-mono tracking-tighter" title={`Tilt: ${p.tilt}°, Azimuth: ${p.azimuth}°, Loss: ${p.system_losses ?? 14}%`}>
+                      T:{p.tilt}° A:{p.azimuth}° L:{p.system_losses ?? 14}%
                     </span>
                   </td>
                   <td className="py-3 px-4 text-center">

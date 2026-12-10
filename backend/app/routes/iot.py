@@ -167,7 +167,10 @@ def get_panel_device(panel_id: int, db: Session = Depends(get_db), current_user:
         raise HTTPException(status_code=404, detail="Panel not found")
     check_panel_access(current_user, panel, db)
     
-    device = db.query(IoTDevice).filter(IoTDevice.site_id == panel.site_id).first()
+    device = db.query(IoTDevice).filter(
+        IoTDevice.site_id == panel.site_id,
+        IoTDevice.status == "ACTIVE"
+    ).order_by(IoTDevice.id.asc()).first()
     if not device:
         raise HTTPException(status_code=404, detail="No IoT device associated with this panel's site")
     return device

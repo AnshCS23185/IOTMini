@@ -32,7 +32,11 @@ def get_device_status(device_uid: str, db: Session = Depends(get_db), current_us
         raise HTTPException(status_code=404, detail="Device not found")
         
     # Security: Ensure user has access to the site this device belongs to
-    check_site_access(current_user, device.site, db)
+    if not device.site:
+        if not (current_user.role_rel and current_user.role_rel.name == "ADMIN"):
+            raise HTTPException(status_code=403, detail="Device is not assigned to a site")
+    else:
+        check_site_access(current_user, device.site, db)
     
     is_online = False
     if device.last_seen:
@@ -58,6 +62,8 @@ def poll_device_commands(
     db: Session = Depends(get_db), 
     device: IoTDevice = Depends(get_authenticated_device)
 ):
+    if device.device_uid != device_uid:
+        raise HTTPException(status_code=403, detail="Device UID does not match authenticated device")
     query = db.query(DeviceCommand).filter(DeviceCommand.device_id == device.id)
     if status:
         query = query.filter(DeviceCommand.status == status)
@@ -105,6 +111,8 @@ def acknowledge_device_command(
     db: Session = Depends(get_db),
     device: IoTDevice = Depends(get_authenticated_device)
 ):
+    if device.device_uid != device_uid:
+        raise HTTPException(status_code=403, detail="Device UID does not match authenticated device")
     command = db.query(DeviceCommand).filter(DeviceCommand.id == command_id).first()
     if not command:
         raise HTTPException(status_code=404, detail=f"Command {command_id} not found")

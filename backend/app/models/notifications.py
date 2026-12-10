@@ -17,4 +17,4 @@ class Notification(Base):
     read_at = Column(DateTime(timezone=True), nullable=True)
 
     user = relationship("User", backref=backref("notifications", cascade="all, delete-orphan"))
-    alert = relationship("Alert")
+    alert = relationship("Alert", backref=backref("notifications", cascade="all, delete-orphan"))

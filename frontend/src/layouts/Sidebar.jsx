@@ -9,14 +9,14 @@ import { cn } from '../utils/cn';
 
 const navItems = [
   { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'USER', 'VIEWER'] },
-  { name: 'Sites', path: '/sites', icon: MapPin, roles: ['ADMIN'] },
+  { name: 'Sites', path: '/sites', icon: MapPin, roles: ['ADMIN', 'USER'] },
   { name: 'Panels', path: '/panels', icon: Grid2X2, roles: ['ADMIN', 'USER'] },
   { name: 'Performance', path: '/performance', icon: Activity, roles: ['ADMIN', 'USER', 'VIEWER'] },
   { name: 'Insights', path: '/insights', icon: Sun, roles: ['ADMIN', 'USER', 'VIEWER'] },
   { name: 'Diagnostics', path: '/diagnostics', icon: Server, roles: ['ADMIN', 'USER'] },
   { name: 'Alerts', path: '/alerts', icon: AlertTriangle, roles: ['ADMIN', 'USER', 'VIEWER'] },
   { name: 'Devices', path: '/devices', icon: Cpu, roles: ['ADMIN'] },
-  { name: 'Hardware', path: '/hardware', icon: Cpu, roles: ['ADMIN'] },
+  { name: 'Hardware', path: '/hardware', icon: Cpu, roles: ['ADMIN', 'USER', 'VIEWER'] },
   { name: 'Settings', path: '/settings', icon: Settings, roles: ['ADMIN'] },
 ];
 

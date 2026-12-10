@@ -65,7 +65,6 @@ const UserManagement = () => {
       if (editingUser) {
         await updateUser(editingUser.id, payload);
       } else {
-        if (!payload.password) throw new Error("Password is required for new users");
         await createUser(payload);
       }
       
@@ -152,8 +151,10 @@ const UserManagement = () => {
             </div>
             
             <div className="flex flex-col gap-1.5">
-              <label className="text-caption uppercase tracking-wider font-semibold text-txt-muted">Password {editingUser && '(Leave blank to keep current)'}</label>
-              <input type="password" required={!editingUser} className="bg-background border border-border rounded px-3 py-2 text-small text-txt focus:outline-none focus:border-brand-orange" value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} />
+              <label className="text-caption uppercase tracking-wider font-semibold text-txt-muted">
+                Password {editingUser ? '(Leave blank to keep current)' : '(Optional — leave blank to email PIN)'}
+              </label>
+              <input type="password" className="bg-background border border-border rounded px-3 py-2 text-small text-txt focus:outline-none focus:border-brand-orange" value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} />
             </div>
             
             {submitError && <span className="text-caption text-error">{submitError}</span>}

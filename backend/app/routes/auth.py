@@ -12,7 +12,6 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 @router.post("/login", response_model=Token)
 def login_for_access_token(form_data: LoginRequest, db: Session = Depends(get_db)):
-    print(f"DEBUG LOGIN: email={form_data.email}, password={form_data.password}")
     user = db.query(User).filter(User.email == form_data.email).first()
     if not user or not verify_password(form_data.password, user.password_hash):
         raise HTTPException(

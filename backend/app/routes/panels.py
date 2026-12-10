@@ -9,6 +9,13 @@ from app.models.user import User
 from app.models.site import Site
 from app.models.panel import Panel
 from app.models.rbac import UserSite
+from app.models.sensor_reading import SensorReading
+from app.models.expected_power import ExpectedPower
+from app.models.performance import PanelPerformance
+from app.models.diagnostics import DiagnosticRecord, Alert
+from app.models.notifications import Notification
+from app.models.device_panel_mapping import DevicePanelMapping
+from app.models.device_command import DeviceCommand
 from app.schemas.panel import PanelCreate, PanelUpdate, PanelResponse, PanelStatusUpdate, PanelSummaryResponse
 
 router = APIRouter(tags=["Panels"])
@@ -154,6 +161,18 @@ def delete_panel(panel_id: int, db: Session = Depends(get_db), current_user: Use
     panel = db.query(Panel).filter(Panel.id == panel_id).first()
     if not panel:
         raise HTTPException(status_code=404, detail="Panel not found")
+
+    alert_ids = [a.id for a in db.query(Alert.id).filter(Alert.panel_id == panel_id).all()]
+    if alert_ids:
+        db.query(Notification).filter(Notification.alert_id.in_(alert_ids)).delete(synchronize_session=False)
+    db.query(Alert).filter(Alert.panel_id == panel_id).delete(synchronize_session=False)
+    db.query(DiagnosticRecord).filter(DiagnosticRecord.panel_id == panel_id).delete(synchronize_session=False)
+    db.query(DeviceCommand).filter(DeviceCommand.panel_id == panel_id).delete(synchronize_session=False)
+    db.query(DevicePanelMapping).filter(DevicePanelMapping.panel_id == panel_id).delete(synchronize_session=False)
+    db.query(SensorReading).filter(SensorReading.panel_id == panel_id).delete(synchronize_session=False)
+    db.query(ExpectedPower).filter(ExpectedPower.panel_id == panel_id).delete(synchronize_session=False)
+    db.query(PanelPerformance).filter(PanelPerformance.panel_id == panel_id).delete(synchronize_session=False)
+
     db.delete(panel)
     db.commit()
     return {"message": "Panel deleted successfully"}

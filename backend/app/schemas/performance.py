@@ -15,6 +15,9 @@ class PanelPerformanceCreate(PanelPerformanceBase):
 class PanelPerformanceResponse(PanelPerformanceBase):
     id: int
     panel_id: int
+    temperature: Optional[float] = None
+    humidity: Optional[float] = None
+    light_intensity: Optional[float] = None
 
     class Config:
         from_attributes = True

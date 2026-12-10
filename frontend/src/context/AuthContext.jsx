@@ -55,10 +55,10 @@ export const AuthProvider = ({ children }) => {
       return { success: false };
     } catch (err) {
       console.error('Login error:', err);
-      if (err.response?.status === 401) {
+      if (err.status === 401 || err.response?.status === 401) {
         setError('Incorrect email or password.');
       } else {
-        setError('An unexpected error occurred.');
+        setError(err.message || 'An unexpected error occurred.');
       }
       return { success: false };
     }

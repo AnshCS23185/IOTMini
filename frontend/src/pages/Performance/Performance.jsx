@@ -175,30 +175,43 @@ const Performance = () => {
                 // Store the reading for this panel in this minute
                 timeMap[k][panelId] = {
                   actual_power_w: record.actual_power_w || 0,
-                  expected_power_w: record.expected_power_w || 0
+                  expected_power_w: record.expected_power_w || 0,
+                  temperature: record.temperature,
+                  humidity: record.humidity,
+                  light_intensity: record.light_intensity
                 };
               });
             }
           });
           
+          const avgField = (items, key) => {
+            const vals = items.map(x => x[key]).filter(v => v != null && !Number.isNaN(v));
+            return vals.length > 0 ? Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)) : null;
+          };
+
           const aggregated = Object.entries(timeMap).map(([k, panelMap]) => {
             let actualSum = 0;
             let expectedSum = 0;
-            Object.values(panelMap).forEach(pData => {
+            const items = Object.values(panelMap);
+            items.forEach(pData => {
               actualSum += pData.actual_power_w;
               expectedSum += pData.expected_power_w;
             });
             return {
               timestamp: k,
               actual_power_w: Number(actualSum.toFixed(2)),
-              expected_power_w: Number(expectedSum.toFixed(2))
+              expected_power_w: Number(expectedSum.toFixed(2)),
+              temperature: avgField(items, 'temperature'),
+              humidity: avgField(items, 'humidity'),
+              light_intensity: avgField(items, 'light_intensity')
             };
           }).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
 
           if (isMounted) setHistoryData(aggregated);
         } else {
           const hist = await getPanelPerformanceHistory(selectedPanelId, fromIso, toIso);
-          if (isMounted) setHistoryData(hist || []);
+          const sorted = (hist || []).slice().sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+          if (isMounted) setHistoryData(sorted);
         }
       } catch (err) {
         console.error("Failed history fetch", err);
@@ -597,7 +610,7 @@ const Performance = () => {
       {showLogs && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setShowLogs(false)} />
-          <div className="fixed inset-y-0 right-0 w-full max-w-md bg-surface border-l border-border shadow-2xl z-50 flex flex-col">
+          <div className="fixed inset-y-0 right-0 w-full max-w-2xl bg-surface border-l border-border shadow-2xl z-50 flex flex-col">
             <div className="p-4 border-b border-border flex justify-between items-center bg-surface-secondary">
               <div className="flex items-center gap-2">
                 <History className="h-5 w-5 text-txt" />
@@ -607,14 +620,17 @@ const Performance = () => {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 overflow-auto">
               <table className="w-full text-left whitespace-nowrap">
                 <thead className="table-header sticky top-0 z-10 bg-surface shadow-sm">
                   <tr>
-                    <th className="py-3 px-5">Timestamp</th>
-                    <th className="py-3 px-5 text-right">Actual</th>
-                    <th className="py-3 px-5 text-right">Expected</th>
-                    <th className="py-3 px-5 text-right">Perf %</th>
+                    <th className="py-3 px-4">Timestamp</th>
+                    <th className="py-3 px-3 text-right">Actual</th>
+                    <th className="py-3 px-3 text-right">Expected</th>
+                    <th className="py-3 px-3 text-right">Perf %</th>
+                    <th className="py-3 px-3 text-right">Temp (DHT22)</th>
+                    <th className="py-3 px-3 text-right">Humidity</th>
+                    <th className="py-3 px-4 text-right">LDR</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -629,21 +645,27 @@ const Performance = () => {
                     if (!isRowNight && !isRowNoData && row.actual_power_w != null && row.expected_power_w > 0) {
                       perf = `${((row.actual_power_w / row.expected_power_w) * 100).toFixed(1)}%`;
                     }
+                    const temp = row.temperature != null ? `${Number(row.temperature).toFixed(1)} °C` : '—';
+                    const hum = row.humidity != null ? `${Number(row.humidity).toFixed(1)}%` : '—';
+                    const ldr = row.light_intensity != null ? Math.round(Number(row.light_intensity)) : '—';
 
                     return (
                       <tr key={i} className="hover:bg-surface-hover transition-colors text-caption">
-                        <td className="py-2.5 px-5 font-mono text-txt">
+                        <td className="py-2.5 px-4 font-mono text-txt">
                           {dt.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                         </td>
-                        <td className="py-2.5 px-5 font-mono text-right text-txt">{act}</td>
-                        <td className="py-2.5 px-5 text-txt-muted font-mono text-right">{exp}</td>
-                        <td className="py-2.5 px-5 font-mono text-right font-medium text-txt">{perf}</td>
+                        <td className="py-2.5 px-3 font-mono text-right text-txt">{act}</td>
+                        <td className="py-2.5 px-3 text-txt-muted font-mono text-right">{exp}</td>
+                        <td className="py-2.5 px-3 font-mono text-right font-medium text-txt">{perf}</td>
+                        <td className="py-2.5 px-3 font-mono text-right text-txt">{temp}</td>
+                        <td className="py-2.5 px-3 font-mono text-right text-txt-muted">{hum}</td>
+                        <td className="py-2.5 px-4 font-mono text-right text-txt">{ldr}</td>
                       </tr>
                     );
                   })}
                   {historyData.length === 0 && (
                     <tr>
-                      <td colSpan="4" className="py-6 text-center text-txt-muted text-caption">No historical telemetry points found</td>
+                      <td colSpan="7" className="py-6 text-center text-txt-muted text-caption">No historical telemetry points found</td>
                     </tr>
                   )}
                 </tbody>
